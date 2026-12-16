@@ -21,9 +21,13 @@ if [[ "$ENABLE_NSS" == "true" ]]; then
 fi
 
 # 2) 组装 feeds.conf：第三方源在前，官方源最后（install -a -f 时后者覆盖同名包）
+# 过滤掉纯 "#" 行：QSDK 的 scripts/feeds 用 s/#.+$// 去注释，
+# 单独一行的 "#" 不会被移除，会被当成配置行导致 Syntax error。
+sanitize_feeds() { sed '/^[[:space:]]*#[[:space:]]*$/d'; }
+
 : > feeds.conf
 if [[ -f "$EXTRA_FEEDS" ]]; then
-  cat "$EXTRA_FEEDS" >> feeds.conf
+  sanitize_feeds < "$EXTRA_FEEDS" >> feeds.conf
 fi
 if [[ "$ENABLE_NSS" == "true" ]]; then
   # QSDK 14 的 qca/feeds 默认不在 feeds.conf.default 中，需要显式注册
@@ -36,7 +40,7 @@ src-link qca_packages qca/feeds/packages
 src-link qca_platform qca/feeds/platform_utils
 EOF
 fi
-cat feeds.conf.default >> feeds.conf
+sanitize_feeds < feeds.conf.default >> feeds.conf
 
 # 3) 拉取/安装 feeds。QSDK 的 package/symlinks 会执行 feeds update -a -b 与 install -a -f
 make package/symlinks
