@@ -1,0 +1,88 @@
+# Redmi AX6 (IPQ8071A / 512MB RAM / 128MB NAND) · QSDK 14.0
+# 说明：这是“种子配置”，只写与 QSDK 默认值不同的关键项。
+# prepare.sh 会把它写入 openwrt/.config，再由 make defconfig 展开成完整配置。
+
+# ---- 目标平台：qualcommax / ipq807x，设备：redmi_ax6 ----
+CONFIG_TARGET_qualcommax=y
+CONFIG_TARGET_qualcommax_ipq807x=y
+CONFIG_TARGET_MULTI_PROFILE=y
+# CONFIG_TARGET_ALL_PROFILES is not set
+CONFIG_TARGET_PER_DEVICE_ROOTFS=y
+CONFIG_TARGET_DEVICE_qualcommax_ipq807x_DEVICE_redmi_ax6=y
+CONFIG_TARGET_DEVICE_PACKAGES_qualcommax_ipq807x_DEVICE_redmi_ax6="ipq-wifi-redmi_ax6"
+
+# ---- 镜像形态 ----
+CONFIG_TARGET_ROOTFS_SQUASHFS=y
+# initramfs 会让每次编译多产出一份大镜像，默认关闭以节省时间/空间
+# CONFIG_TARGET_ROOTFS_INITRAMFS is not set
+# CONFIG_TARGET_ROOTFS_TARGZ is not set
+# CONFIG_TARGET_ROOTFS_CPIOGZ is not set
+CONFIG_IMAGEOPT=y
+CONFIG_JSON_OVERVIEW_IMAGE_INFO=y
+
+# ---- 基础系统（AX6 512MB 内存足够，按需增删）----
+CONFIG_PACKAGE_luci=y
+CONFIG_LUCI_LANG_zh_Hans=y
+CONFIG_LUCI_LANG_en=y
+CONFIG_PACKAGE_ca-certificates=y
+CONFIG_PACKAGE_openssh-sftp-server=y
+CONFIG_PACKAGE_htop=y
+CONFIG_PACKAGE_vim-tiny=y
+CONFIG_PACKAGE_tmux=y
+CONFIG_PACKAGE_iperf3=y
+CONFIG_PACKAGE_curl=y
+CONFIG_PACKAGE_wget-ssl=y
+
+# ---- 无线：ath11k 开源驱动 + AX6 板载校准数据 ----
+CONFIG_PACKAGE_kmod-ath11k=y
+CONFIG_PACKAGE_kmod-ath11k-ahb=y
+CONFIG_PACKAGE_ath11k-firmware-ipq8074=y
+# easymesh 依赖 wpad-openssl（与 wpad-basic-mbedtls 互斥，只能二选一）
+# CONFIG_PACKAGE_wpad-basic-mbedtls is not set
+CONFIG_PACKAGE_wpad-openssl=y
+
+# ---- 常用网络组件 ----
+CONFIG_PACKAGE_ipv6helper=y
+CONFIG_PACKAGE_dnsmasq_full_dhcpv6=y
+CONFIG_PACKAGE_odhcp6c=y
+CONFIG_PACKAGE_odhcpd-ipv6only=y
+# homeproxy 依赖 firewall4/nftables（与 iptables 互斥）
+CONFIG_PACKAGE_firewall4=y
+# CONFIG_PACKAGE_iptables is not set
+
+# ---- 3. 程序 ----
+# 官方 luci feed 已有：ddns / firewall / upnp / udpxy
+CONFIG_PACKAGE_luci-app-ddns=y
+CONFIG_PACKAGE_luci-app-firewall=y
+CONFIG_PACKAGE_luci-app-upnp=y
+CONFIG_PACKAGE_luci-app-udpxy=y
+# 需第三方 feed（见 config/feeds-extra.conf）
+CONFIG_PACKAGE_luci-app-autoreboot=y
+CONFIG_PACKAGE_luci-app-easymesh=y
+CONFIG_PACKAGE_luci-app-homeproxy=y
+CONFIG_PACKAGE_luci-app-ntpc=y
+CONFIG_PACKAGE_luci-app-onliner=y
+CONFIG_PACKAGE_luci-app-ramfree=y
+
+# ---- 上述第三方应用的依赖，缺一不可 ----
+# homeproxy -> sing-box + firewall4 + nft tproxy + ucode digest
+CONFIG_PACKAGE_sing-box=y
+CONFIG_PACKAGE_kmod-nft-tproxy=y
+CONFIG_PACKAGE_ucode-mod-digest=y
+# easymesh -> batman-adv + dawn + wpad-openssl（上面已开）
+CONFIG_PACKAGE_kmod-cfg80211=y
+CONFIG_PACKAGE_kmod-batman-adv=y
+CONFIG_PACKAGE_batctl-default=y
+CONFIG_PACKAGE_dawn=y
+CONFIG_PACKAGE_luci-app-dawn=y
+# ntpc -> luci-compat + ntpclient
+CONFIG_PACKAGE_luci-compat=y
+CONFIG_PACKAGE_ntpclient=y
+# onliner -> wrtbwmon
+CONFIG_PACKAGE_luci-app-wrtbwmon=y
+
+# ---- 4. 主题 ----
+# argon 在 immortalwrt/luci feed 中，按需取消注释
+# CONFIG_PACKAGE_luci-theme-argon is not set
+CONFIG_PACKAGE_luci-theme-bootstrap=y
+CONFIG_PACKAGE_luci-theme-material=y

@@ -1,0 +1,9 @@
+# 可选：QSDK 14.0 的 NSS 硬件卸载（仅当 workflow 输入 enable_nss=true 时叠加）
+# 注意：QSDK 14 的 NSS feed 主要面向 ipq95xx/ipq53xx 等新平台，
+#       ipq807x(AX6) 属于 OpenWrt 基线遗留 target，以下选项为“实验性”，
+#       若编译失败请关闭 enable_nss 重新运行，或按 README 调整固件版本。
+
+CONFIG_PACKAGE_kmod-qca-nss-dp=y
+CONFIG_PACKAGE_kmod-qca-nss-drv=y
+CONFIG_PACKAGE_kmod-qca-nss-ecm-standard=y
+CONFIG_PACKAGE_qca-nss-debug=y

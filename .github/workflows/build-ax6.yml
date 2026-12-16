@@ -1,0 +1,113 @@
+name: Build Redmi AX6 (QSDK 14.0)
+
+on:
+  workflow_dispatch:
+    inputs:
+      enable_nss:
+        description: '启用 QSDK 14 NSS 硬件卸载（实验性）'
+        type: boolean
+        default: false
+      make_release:
+        description: '编译成功后创建/更新 Release'
+        type: boolean
+        default: true
+  schedule:
+    # 每周五 18:10 UTC（北京时间周六 02:10），可按需修改或删除
+    - cron: '10 18 * * 5'
+  push:
+    paths:
+      - 'config/**'
+      - 'scripts/**'
+      - '.github/workflows/build-ax6.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ax6-qsdk14-build
+  cancel-in-progress: true
+
+env:
+  QSDK_REPO: https://github.com/everything411/qsdk.git
+  QSDK_REF: '14.0'
+  TREE: openwrt
+  TARGET_DIR: openwrt/bin/targets/qualcommax/ipq807x
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 420
+
+    steps:
+      - name: 检出构建工程
+        uses: actions/checkout@v4
+
+      - name: 安装编译依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bzip2 flex bison gawk gettext git file wget curl \
+            libncurses5-dev libssl-dev zlib1g-dev python3 python3-pip \
+            rsync unzip fullpatch subversion xz-utils jq ccache
+          sudo apt-get clean
+
+      - name: 拉取 QSDK 14.0 源码（含 redmi_ax6 设备定义）
+        run: |
+          git clone --depth 1 --branch "$QSDK_REF" "$QSDK_REPO" "$TREE"
+          echo "QSDK_COMMIT=$(git -C "$TREE" rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: 恢复编译缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            openwrt/dl
+            .ccache
+          key: ax6-qsdk14-${{ runner.os }}-${{ hashFiles('config/*.seed') }}
+          restore-keys: ax6-qsdk14-${{ runner.os }}-
+
+      - name: 写入 .config 并展开
+        env:
+          ENABLE_NSS: ${{ github.event.inputs.enable_nss || 'false' }}
+          CACHE_BASE: ${{ github.workspace }}
+        run: bash scripts/prepare.sh
+
+      - name: 预下载源码包
+        working-directory: openwrt
+        run: |
+          make download -j8 || make download -j1 V=s
+          find dl -type f -size -1024c -delete
+
+      - name: 编译固件
+        working-directory: openwrt
+        run: |
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache"
+          make -j"$(nproc)" V=e || make -j1 V=s
+
+      - name: 整理产物
+        env:
+          QSDK_COMMIT: ${{ env.QSDK_COMMIT }}
+        run: bash scripts/assemble.sh
+
+      - name: 上传固件（Artifact）
+        uses: actions/upload-artifact@v4
+        with:
+          name: redmi-ax6-qsdk14-${{ github.run_number }}
+          path: artifacts/*
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: 创建/更新 Release
+        if: ${{ github.event_name != 'pull_request' && (github.event.inputs.make_release != 'false') }}
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ax6-qsdk14-${{ github.run_number }}
+          name: Redmi AX6 · QSDK 14.0 · ${{ github.run_number }}
+          bodyFile: artifacts/release-notes.md
+          artifacts: artifacts/*.bin,artifacts/*.ubi,artifacts/*.itb,artifacts/*.img
+          allowUpdates: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 失败时 SSH 调试
+        if: failure() && github.event_name == 'workflow_dispatch'
+        uses: mxschmitt/action-tmate@v3
+        timeout-minutes: 20

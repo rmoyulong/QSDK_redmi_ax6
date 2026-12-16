@@ -1,2 +1,99 @@
-# QSDK_redmi_ax6
-探讨编译红米ax6 QSDK openwrt
+# Redmi AX6 · QSDK 14.0 · GitHub Actions 云编译
+
+一套可直接 Fork 的 GitHub Actions 工程：用 **Qualcomm QSDK 14.0** 源码云编译 **Redmi AX6** 固件，产出 `factory.ubi` 与 `sysupgrade.bin`，自动上传 Artifact 并发布 Release。
+
+---
+
+## 1. 方案说明
+
+| 项目    | 值                                                                                                     |
+| ----- | ----------------------------------------------------------------------------------------------------- |
+| 源码    | `everything411/qsdk` 分支 `14.0`（QSDK 14.0 开源镜像，tag `build/14.0.1595.1670`）                             |
+| 上游    | <https://git.codelinaro.org/clo/qsdk>，GPL-2.0                                                         |
+| 内核    | Linux 6.6                                                                                             |
+| Feeds | OpenWrt `openwrt-24.10`（packages / luci / routing / telephony）                                        |
+| 目标    | `qualcommax/ipq807x`，设备 `redmi_ax6`                                                                   |
+| 设备支持  | QSDK 14.0 源码树原生包含 `target/linux/qualcommax/image/ipq807x.mk` 的 `Device/redmi_ax6` 与 `ipq8071-ax6.dts` |
+| 机型硬件  | IPQ8071A（4×A53 1.4GHz）/ 512MB RAM / 128MB NAND / Wi-Fi 6                                              |
+
+> **为什么不用 QSDK 官方 profile 脚本？**  
+> QSDK 14 的 `setup-environment` 支持列表只有 ipq95xx/ipq53xx/ipq54xx 等新平台，ipq807x 是基线 OpenWrt 遗留 target。本工程直接用 OpenWrt 风格 `.config` 选择 `qualcommax/ipq807x/redmi_ax6`，绕过该限制。
+
+---
+
+## 2. 快速开始
+
+1. **Fork 本仓库** 到你自己的 GitHub 账号。若你拿到的是本地目录，先初始化并推送：
+   ```bash
+   cd redmi-ax6-qsdk14
+   git init && git add . && git commit -m "QSDK 14 AX6 builder"
+   git remote add origin https://github.com/<你的用户名>/<仓库名>.git
+   git push -u origin main
+   ```
+2. 进入 `Actions` 页，确认已启用 Workflow（首次需点击 "I understand my workflows"）。
+3. 选择 **Build Redmi AX6 (QSDK 14.0)**，点击 **Run workflow**：
+   - `enable_nss`：默认 `false`。开启会叠加 QSDK 14 的 `qca-nss-drv / qca-nss-ecm`，属实验性，可能编译失败（见第 5 节）。
+   - `make_release`：默认 `true`，编译成功后自动发布 Release。
+4. 编译约 1–3 小时。完成后到 **Actions → 本次运行 → Artifacts** 或仓库 **Releases** 下载固件。
+
+> 首次运行建议先不开启 NSS，确认基础流程可跑通。
+
+---
+
+## 3. 目录结构
+
+```
+.
+├── .github/workflows/build-ax6.yml   # 主工作流：拉源码 → 编译 → 上传 → 发版
+├── config/
+│   ├── ax6-qsdk14.seed               # 基础机型/软件包配置（种子文件）
+│   ├── ax6-nss-extra.seed            # 可选 NSS 卸载配置
+│   └── feeds-extra.conf              # 第三方 LuCI 应用源（autoreboot/homeproxy 等）
+├── scripts/
+│   ├── prepare.sh                    # 写 .config、注册 feeds、make defconfig
+│   └── assemble.sh                   # 收集镜像、生成校验和与 Release 说明
+└── README.md
+```
+
+---
+
+## 4. 刷机步骤（重点）
+
+| 固件                 | 使用场景                                      |
+| ------------------ | ----------------------------------------- |
+| `*-factory.ubi`    | 从原厂系统迁移，或自定义 U-Boot 网页直刷                  |
+| `*-sysupgrade.bin` | 已在 OpenWrt/QSDK 下升级：`sysupgrade -n` 不保留配置 |
+
+1. **先备份 ART 分区**（Wi-Fi 校准数据），刷错可救。
+2. 原厂分区机型：建议先刷 **自定义 U-Boot**（暗云/志平类），断电按住 RESET 上电进入 U-Boot Web（192.168.1.1），上传 `factory.ubi`，等 3–5 分钟自动重启。
+3. 已在第三方系统：SSH 执行 `sysupgrade -n /tmp/xxx-sysupgrade.bin`。
+4. 首次启动 **Wi-Fi 默认关闭**，进 LuCI → 网络 → 无线手动启用；国家码选 CN，信道按需设置。
+
+---
+
+## 5. NSS 硬件卸载（实验性）
+
+QSDK 14 的 NSS 组件（`qca/feeds/nss`）主要面向 ipq95xx/ipq53xx 等新平台，AX6 的 ipq807x 属于遗留 target：
+
+- 基础镜像已包含 QSDK 默认的 `kmod-qca-nss-dp`（target `DEFAULT_PACKAGES`）。
+- 勾选 `enable_nss=true` 会额外注册 QSDK 的 NSS feed 并编译 `kmod-qca-nss-drv`、`kmod-qca-nss-ecm-standard`。
+- **若编译失败或启动异常**，关闭该开关重编；也可改用社区成熟方案（`qosmio/openwrt-ipq`、`VIKINGYFY/immortalwrt`）获取 AX6 满血 NSS 固件——它们基于不同的 NSS 分支，不在本工程范围内。
+
+---
+
+## 6. 自定义
+
+- **加/减软件包**：编辑 `config/ax6-qsdk14.seed`，按 OpenWrt 的 `CONFIG_PACKAGE_xxx=y` 语法增删。若新增的包不在官方 feed 中，还需在 `config/feeds-extra.conf` 里补上对应 feed；`prepare.sh` 会把第三方源放在官方源之前，避免覆盖官方 luci 核心组件。
+- **当前已集成的第三方应用来源**：`autoreboot / ramfree`（immortalwrt/luci 24.10）、`homeproxy`（immortalwrt/luci 24.10，依赖 immortalwrt/packages 的 sing-box）、`ntpc`（kiddin9/luci）、`onliner`（kiddin9/luci-1，依赖 wrtbwmon）、`easymesh`（kiddin9/luci-2）。`ddns / firewall / upnp / udpxy / theme-material` 来自官方源，无需额外 feed。
+- **启用 homeproxy / easymesh 时的互斥项**：homeproxy 需要 firewall4 + nftables（已把 seed 中的 iptables 改为 firewall4）；easymesh 需要 wpad-openssl（已把 wpad-basic-mbedtls 改为 wpad-openssl）。二者不能与原来的 iptables / wpad-basic-mbedtls 同时启用，seed 已处理。
+- **换源码版本**：修改 `.github/workflows/build-ax6.yml` 的 `env.QSDK_REF`（如 `13.0` 或某个 tag）。注意不同版本的设备定义可能不同。
+- **本地调试**：把 QSDK 克隆到本仓库根目录的 `openwrt/`，设置 `ENABLE_NSS=false bash scripts/prepare.sh`，再 `cd openwrt && make -j$(nproc) V=s`。
+
+---
+
+## 7. 已知事项与风险
+
+- QSDK 14 对 ipq807x 的维护力度低于新平台；内核 6.6 + ath11k 开源驱动的 160MHz 表现与社区 5.15/6.12 分支可能有差异。
+- 固件由 CI 自动编译，**未逐台实机验证**；变砖风险自负。
+- 源码来自 Qualcomm CodeLinaro 开源镜像，NSS 固件二进制有独立分发条款，请自行确认合规性。
+- 本工程仅提供构建框架，不托管任何预编译固件。
