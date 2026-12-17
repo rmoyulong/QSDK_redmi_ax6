@@ -43,6 +43,15 @@ jobs:
       - name: 检出构建工程
         uses: actions/checkout@v4
 
+      - name: 释放磁盘空间
+        run: |
+          # GitHub 托管 runner 预装 .NET / Android SDK / GHC 等，占用十几 GB；
+          # OpenWrt 全量编译 + dl + Go 编译缓存需要大量空间，先腾出。
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /usr/share/swift /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+          df -h /
+
       - name: 安装编译依赖
         run: |
           sudo apt-get update
@@ -76,7 +85,23 @@ jobs:
         working-directory: openwrt
         run: |
           make download -j8 || make download -j1 V=s
-          find dl -type f -size -1024c -delete
+          # 清理下载失败残留的 0 字节/HTML 错误页等小文件。
+          # 必须跳过 dl/go-mod-cache：Go 模块缓存里有上千个 <1KB 的 .go
+          # 源码文件（如 sing/common/debug/debug.go 仅 54 字节）、.mod/.info/.ziphash
+          # 以及 embed 资源（tailscale 的 ALPINE.txt 仅 4 字节），
+          # 一旦被删，编译会大面积报 "no required module provides package ..."。
+          find dl -path 'dl/go-mod-cache' -prune -o -type f -size -1024c -delete
+
+      - name: 重置 Go 模块缓存
+        working-directory: openwrt
+        run: |
+          # Actions 缓存恢复的 dl 里可能带着此前被旧清理逻辑破坏过的 go-mod-cache
+          # （小文件已被删但目录仍在，go 不会重解压），整体丢弃后由本次编译
+          # 重新下载（约 374MB，GitHub 网络下 1~2 分钟）。
+          if [ -d dl/go-mod-cache ]; then
+            chmod -R u+w dl/go-mod-cache 2>/dev/null || true
+            rm -rf dl/go-mod-cache
+          fi
 
       - name: 编译固件
         working-directory: openwrt
@@ -115,3 +140,11 @@ jobs:
         if: failure() && github.event_name == 'workflow_dispatch'
         uses: mxschmitt/action-tmate@v3
         timeout-minutes: 20
+
+      - name: 清理 Go 模块缓存（不写入 Actions 缓存）
+        if: always()
+        run: |
+          # go-mod-cache 每次编译前都会重置重下，不必占用 Actions 缓存
+          # （374MB，且缓存命中后 Actions 不会再更新该 key）。
+          chmod -R u+w openwrt/dl/go-mod-cache 2>/dev/null || true
+          rm -rf openwrt/dl/go-mod-cache

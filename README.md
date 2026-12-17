@@ -107,4 +107,5 @@ QSDK 14 的 NSS 组件（`qca/feeds/nss`）主要面向 ipq95xx/ipq53xx 等新�
 - 固件由 CI 自动编译，**未逐台实机验证**；变砖风险自负。
 - 源码来自 Qualcomm CodeLinaro 开源镜像，NSS 固件二进制有独立分发条款，请自行确认合规性。
 - 本工程仅提供构建框架，不托管任何预编译固件。
+- **不要在 `dl/` 里无差别删除小文件**：Go 模块缓存 `dl/go-mod-cache` 内有上千个 <1KB 的源码与元数据文件（如 `sing/common/debug/debug.go` 仅 54 字节、Tailscale 的 `ALPINE.txt` 仅 4 字节、`.mod/.info/.ziphash` 也都很小）。`find dl -type f -size -1024c -delete` 若把该目录一起扫到，随后编译 sing-box 会大面积报 `no required module provides package ...`。工作流已改为 `find dl -path 'dl/go-mod-cache' -prune -o -type f -size -1024c -delete`，并在编译前主动清空 `dl/go-mod-cache` 重新下载；本地若手动清理过 `dl`，直接 `rm -rf dl/go-mod-cache` 后重编即可。
 - `config/ax6-qsdk14.seed` 中 **不要打开 `CONFIG_TARGET_PER_DEVICE_ROOTFS`**：该模式要求把全部设备 profile 都选中，只选 `redmi_ax6` 时其他设备 `ROOTFS_ID` 为空，`target/linux/install` 会报 `No rule to make target 'target-dir-'`。本工程使用单 rootfs 模式，一次编译会顺带生成 ipq807x 全系机型镜像，`assemble.sh` 只收集 AX6 的两份。
