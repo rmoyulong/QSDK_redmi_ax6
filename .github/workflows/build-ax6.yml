@@ -90,7 +90,9 @@ jobs:
           # 源码文件（如 sing/common/debug/debug.go 仅 54 字节）、.mod/.info/.ziphash
           # 以及 embed 资源（tailscale 的 ALPINE.txt 仅 4 字节），
           # 一旦被删，编译会大面积报 "no required module provides package ..."。
-          find dl -path 'dl/go-mod-cache' -prune -o -type f -size -1024c -delete
+          # 注意：-delete 隐式开启 -depth，与 -prune 冲突（find 会直接报错退出），
+          # 所以这里用 -exec rm -f {} + 代替 -delete。
+          find dl -path 'dl/go-mod-cache' -prune -o -type f -size -1024c -exec rm -f {} +
 
       - name: 重置 Go 模块缓存
         working-directory: openwrt
