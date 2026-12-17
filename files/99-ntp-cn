@@ -1,0 +1,19 @@
+#!/bin/sh
+# 首次启动时把默认 NTP 服务器替换为国内源。
+# 由 scripts/prepare.sh 在编译前复制到 QSDK 源码根目录的 files/ 下，
+# OpenWrt 打包时通过 include/image.mk 的 prepare_rootfs 覆盖进 rootfs，
+# uci-defaults 机制会在首次启动自动执行本脚本一次后自删除。
+# 对应 sysntpd (/usr/sbin/ntpd) 读取的 /etc/config/system 中 config timeserver 段。
+
+# 幂等：删除默认 server 列表后重建，避免重复追加
+uci -q delete system.ntp.server
+uci -q set system.ntp.enabled=1
+uci -q set system.ntp.enable_server=0
+uci -q set system.ntp.use_dhcp=1
+uci -q add_list system.ntp.server=ntp.aliyun.com
+uci -q add_list system.ntp.server=ntp.ntsc.ac.cn
+uci -q add_list system.ntp.server=ntp.tuna.tsinghua.edu.cn
+uci -q add_list system.ntp.server=1.cn.pool.ntp.org
+uci -q commit system
+
+exit 0

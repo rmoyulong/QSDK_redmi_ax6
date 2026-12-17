@@ -18,6 +18,7 @@ on:
     paths:
       - 'config/**'
       - 'scripts/**'
+      - 'files/**'
       - '.github/workflows/build-ax6.yml'
 
 permissions:

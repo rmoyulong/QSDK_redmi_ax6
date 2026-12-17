@@ -45,10 +45,36 @@ sanitize_feeds < feeds.conf.default >> feeds.conf
 # 3) 拉取/安装 feeds。QSDK 的 package/symlinks 会执行 feeds update -a -b 与 install -a -f
 make package/symlinks
 
-# 4) 展开为完整 .config
+# 4) 处理 QSDK 14 镜像缺失的 openwrt-patches 目录
+# QSDK 14.0 的 config/Config-build.in 里 source 了 openwrt-patches/config/Config-build.in
+# 和 Config-kernel.in，但 everything411/qsdk 镜像没有带这个目录，defconfig 会直接报
+# "glob failed: No files found"。这两行只是可选补丁扩展点，直接注释掉最稳，
+# 不依赖 Kconfig 对 source 相对路径的解析基准。
+if grep -q 'source "openwrt-patches/' config/Config-build.in 2>/dev/null; then
+  sed -i -E 's|^([[:space:]]*)source "openwrt-patches/[^"]+"|\1# disabled: QSDK mirror lacks openwrt-patches/|' config/Config-build.in
+  echo "[prepare] 已注释 config/Config-build.in 中缺失的 openwrt-patches source"
+fi
+# 双保险：同时创建占位文件，兼容其它 Kconfig 文件也可能引用该目录。
+# Kconfig 的 source 路径基准可能是 TOPDIR 或 config/ 目录，两个层级都放一份。
+mkdir -p openwrt-patches/config config/openwrt-patches/config
+printf '# placeholder\n' > openwrt-patches/config/Config-build.in
+printf '# placeholder\n' > openwrt-patches/config/Config-kernel.in
+printf '# placeholder\n' > config/openwrt-patches/config/Config-build.in
+printf '# placeholder\n' > config/openwrt-patches/config/Config-kernel.in
+
+# 5) 注入 files/ 覆盖配置（国内 NTP 源等）
+# include/image.mk 的 prepare_rootfs 会把源码根目录 files/. 覆盖进 rootfs，
+# 本仓库 files/etc/uci-defaults/99-ntp-cn 会在首次启动时执行并自删除。
+if [[ -d "$ROOT/files" ]]; then
+  mkdir -p files
+  cp -a "$ROOT/files/." files/
+  echo "[prepare] 已注入 files/ 覆盖配置（国内 NTP 源）"
+fi
+
+# 6) 展开为完整 .config
 make defconfig
 
-# 5) 校验目标确实选中，避免“编译成功但产出的是别的机型”
+# 7) 校验目标确实选中，避免“编译成功但产出的是别的机型”
 grep -q '^CONFIG_TARGET_qualcommax_ipq807x=y' .config || {
   echo "[prepare] 目标未选中 ipq807x，请检查 seed 配置" >&2; exit 1;
 }

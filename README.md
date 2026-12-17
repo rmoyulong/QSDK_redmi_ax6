@@ -50,8 +50,10 @@
 │   ├── ax6-nss-extra.seed            # 可选 NSS 卸载配置
 │   └── feeds-extra.conf              # 第三方 LuCI 应用源（autoreboot/homeproxy 等）
 ├── scripts/
-│   ├── prepare.sh                    # 写 .config、注册 feeds、make defconfig
+│   ├── prepare.sh                    # 写 .config、注册 feeds、注入 files/、make defconfig
 │   └── assemble.sh                   # 收集镜像、生成校验和与 Release 说明
+├── files/
+│   └── etc/uci-defaults/99-ntp-cn    # 首启注入国内 NTP 源（编译时覆盖进固件）
 └── README.md
 ```
 
@@ -85,7 +87,8 @@ QSDK 14 的 NSS 组件（`qca/feeds/nss`）主要面向 ipq95xx/ipq53xx 等新�
 
 - **加/减软件包**：编辑 `config/ax6-qsdk14.seed`，按 OpenWrt 的 `CONFIG_PACKAGE_xxx=y` 语法增删。若新增的包不在官方 feed 中，还需在 `config/feeds-extra.conf` 里补上对应 feed；`prepare.sh` 会把第三方源放在官方源之前，避免覆盖官方 luci 核心组件。
 - **当前已集成的第三方应用来源**：`autoreboot / ramfree`（immortalwrt/luci 24.10）、`homeproxy`（immortalwrt/luci 24.10，依赖 immortalwrt/packages 的 sing-box）、`onliner`（kiddin9/luci-1，依赖 wrtbwmon）、`easymesh`（kiddin9/luci-2）。`ddns / firewall / upnp / udpxy / theme-material` 来自官方源，无需额外 feed。
-- **时间同步**：原先的 `luci-app-ntpc` 依赖 `ntpclient`，而该包在 QSDK 14 自带的包、OpenWrt 24.10 官方 packages、immortalwrt/packages 24.10 中均不存在，已改用 **busybox ntpd（sysntpd）**。LuCI 核心模块 `luci-mod-system` 自带「系统 → 时间同步」页面（对应 `sysntpd` init 脚本和 `/etc/config/system` 的 `ntp` 段），无需额外 feed；seed 中已开启 `BUSYBOX_CONFIG_NTPD` 与 `FEATURE_NTPD_SERVER`。默认使用 `*.openwrt.pool.ntp.org`，可在 LuCI 页面中改成国内 NTP 源。
+- **时间同步**：原先的 `luci-app-ntpc` 依赖 `ntpclient`，而该包在 QSDK 14 自带的包、OpenWrt 24.10 官方 packages、immortalwrt/packages 24.10 中均不存在，已改用 **busybox ntpd（sysntpd）**。LuCI 核心模块 `luci-mod-system` 自带「系统 → 时间同步」页面（对应 `sysntpd` init 脚本和 `/etc/config/system` 的 `ntp` 段），无需额外 feed；seed 中已开启 `BUSYBOX_CONFIG_NTPD` 与 `FEATURE_NTPD_SERVER`。
+  - **默认 NTP 服务器已在编译时改为国内源**：`files/etc/uci-defaults/99-ntp-cn` 会在首次启动时把 server 列表写成 `ntp.aliyun.com`、`ntp.ntsc.ac.cn`、`ntp.tuna.tsinghua.edu.cn`、`1.cn.pool.ntp.org`（`prepare.sh` 把 `files/` 复制进源码根目录，OpenWrt 打包时覆盖进固件）。想换源直接编辑该文件即可；`use_dhcp=1` 保留 DHCP 下发 NTP 的兼容能力。
 - **启用 homeproxy / easymesh 时的互斥项**：homeproxy 需要 firewall4 + nftables（已把 seed 中的 iptables 改为 firewall4）；easymesh 需要 wpad-openssl（已把 wpad-basic-mbedtls 改为 wpad-openssl）。二者不能与原来的 iptables / wpad-basic-mbedtls 同时启用，seed 已处理。
 - **换源码版本**：修改 `.github/workflows/build-ax6.yml` 的 `env.QSDK_REF`（如 `13.0` 或某个 tag）。注意不同版本的设备定义可能不同。
 - **本地调试**：把 QSDK 克隆到本仓库根目录的 `openwrt/`，设置 `ENABLE_NSS=false bash scripts/prepare.sh`，再 `cd openwrt && make -j$(nproc) V=s`。
