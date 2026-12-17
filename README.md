@@ -50,7 +50,8 @@
 │   ├── ax6-nss-extra.seed            # 可选 NSS 卸载配置
 │   └── feeds-extra.conf              # 第三方 LuCI 应用源（autoreboot/homeproxy 等）
 ├── scripts/
-│   ├── prepare.sh                    # 写 .config、注册 feeds、注入 files/、make defconfig
+│   ├── prepare.sh                    # 写 .config、注册 feeds、打补丁、注入 files/、make defconfig
+│   ├── ax6-stock-support.sh          # 为 QSDK 14 增加 redmi_ax6-stock 原厂分区支持
 │   └── assemble.sh                   # 收集镜像、生成校验和与 Release 说明
 ├── files/
 │   └── etc/uci-defaults/99-ntp-cn    # 首启注入国内 NTP 源（编译时覆盖进固件）
@@ -61,10 +62,14 @@
 
 ## 4. 刷机步骤（重点）
 
-| 固件                 | 使用场景                                      |
-| ------------------ | ----------------------------------------- |
-| `*-factory.ubi`    | 从原厂系统迁移，或自定义 U-Boot 网页直刷                  |
-| `*-sysupgrade.bin` | 已在 OpenWrt/QSDK 下升级：`sysupgrade -n` 不保留配置 |
+| 固件                          | 分区布局              | 使用场景                                                   |
+| --------------------------- | ----------------- | ------------------------------------------------------ |
+| `*redmi_ax6-squashfs-factory.ubi`       | 大分区（自定义 U-Boot） | U-Boot 网页直刷，或原系统 `sysupgrade -n -F`                  |
+| `*redmi_ax6-squashfs-sysupgrade.bin`    | 大分区（自定义 U-Boot） | 系统内升级：`sysupgrade -n`                                   |
+| `*redmi_ax6-stock-squashfs-factory.ubi` | 原厂分区（stock）      | 保留原厂分区表（`0:rootfs` / `0:rootfs_1` 双槽位）的设备           |
+| `*redmi_ax6-stock-squashfs-sysupgrade.bin` | 原厂分区（stock）   | 原厂布局系统内升级：`sysupgrade -n`，自动写另一槽位并切换启动槽     |
+
+> **怎么判断用哪个？** SSH 执行 `cat /proc/mtd`：同时存在 `rootfs` 与 `rootfs_1` 两个等大（各 35.75 MiB）分区 → 原厂 stock；只有一个大 `rootfs`（`ubi_kernel` + 大 `rootfs`）→ 大分区。两种镜像的 `supported_devices` 不同，请勿混刷。
 
 1. **先备份 ART 分区**（Wi-Fi 校准数据），刷错可救。
 2. 原厂分区机型：建议先刷 **自定义 U-Boot**（暗云/志平类），断电按住 RESET 上电进入 U-Boot Web（192.168.1.1），上传 `factory.ubi`，等 3–5 分钟自动重启。
@@ -91,6 +96,7 @@ QSDK 14 的 NSS 组件（`qca/feeds/nss`）主要面向 ipq95xx/ipq53xx 等新�
   - **默认 NTP 服务器已在编译时改为国内源**：`files/etc/uci-defaults/99-ntp-cn` 会在首次启动时把 server 列表写成 `ntp.aliyun.com`、`ntp.ntsc.ac.cn`、`ntp.tuna.tsinghua.edu.cn`、`1.cn.pool.ntp.org`（`prepare.sh` 把 `files/` 复制进源码根目录，OpenWrt 打包时覆盖进固件）。想换源直接编辑该文件即可；`use_dhcp=1` 保留 DHCP 下发 NTP 的兼容能力。
 - **网络/无线选型**：homeproxy 需要 firewall4 + nftables，seed 已使用 firewall4 而非 iptables；无线认证组件固定用 `wpad-basic-mbedtls`（QSDK 14 的 openssl 变体带 WiFi7/11be MLD 补丁，开启 11be 时会编译失败，详见 `prepare.sh` 注释）。
 - **换源码版本**：修改 `.github/workflows/build-ax6.yml` 的 `env.QSDK_REF`（如 `13.0` 或某个 tag）。注意不同版本的设备定义可能不同。
+- **AX6 双布局支持**：`scripts/ax6-stock-support.sh` 会在 `prepare.sh` 中被调用，为 QSDK 14.0 增加 `redmi_ax6-stock` 设备（DTS `ipq8071-ax6-stock.dts` 使用 `qcom,smem-part` 动态分区、`root=/dev/ubiblock0_1`；镜像定义、LED/网络/校准/uboot-env 识别、sysupgrade 双槽位切换均已适配）。seed 同时选中 `redmi_ax6` 与 `redmi_ax6-stock`，一次编译产出两套固件。
 - **本地调试**：把 QSDK 克隆到本仓库根目录的 `openwrt/`，设置 `ENABLE_NSS=false bash scripts/prepare.sh`，再 `cd openwrt && make -j$(nproc) V=s`。
 
 ---

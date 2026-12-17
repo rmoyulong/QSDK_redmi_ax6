@@ -163,6 +163,12 @@ sed -i -E 's,^([[:space:]]*)\$\(CP\) \$\(PKG_BUILD_DIR\)/include/ath/(ath_sawf|a
   package/kernel/mac80211/Makefile
 echo "[prepare] 已应用 mac80211/ath11k 修复（禁用 2 补丁 / genlmsg patch / qmi-helpers / SAWF 头 / 去 NSS 依赖）"
 
+# 4e) 添加 Redmi AX6 原厂分区（stock layout, redmi_ax6-stock）设备支持
+#     含 stock 版 DTS（qcom,smem-part 由 bootloader 动态提供 0:rootfs/0:rootfs_1 双槽位）、
+#     Device/redmi_ax6-stock 镜像定义、LED/网络/校准数据/uboot-env 识别、bootcount
+#     清理与 sysupgrade 写另一槽位并切换 flag_boot_rootfs 的逻辑。
+bash "$ROOT/scripts/ax6-stock-support.sh" "$OW"
+
 # 5) 注入 files/ 覆盖配置（国内 NTP 源等）
 # include/image.mk 的 prepare_rootfs 会把源码根目录 files/. 覆盖进 rootfs，
 # 本仓库 files/etc/uci-defaults/99-ntp-cn 会在首次启动时执行并自删除。
@@ -177,7 +183,10 @@ fi
 # 必须丢弃 package/symlinks 阶段可能生成的旧包元数据，让 defconfig 重新扫描，否则
 # CONFIG_PACKAGE_kmod-qcom-qmi-helpers 不会进入 .config，导致 package/install 阶段
 # opkg 报 cannot find dependency kmod-qcom-qmi-helpers。
-rm -f tmp/.packageinfo tmp/.config-package.in tmp/.packageauxvars tmp/.packagedeps
+# 同时丢弃 target 元数据：本次新增了 Device/redmi_ax6-stock 与 ipq8071-ax6-stock.dts，
+# 否则旧 tmp/.targetinfo 里没有 redmi_ax6-stock 选项，defconfig 无法选中该机型。
+rm -f tmp/.packageinfo tmp/.config-package.in tmp/.packageauxvars tmp/.packagedeps \
+      tmp/.targetinfo tmp/.config-target.in
 make defconfig
 
 # 7) 校验目标确实选中，避免“编译成功但产出的是别的机型”

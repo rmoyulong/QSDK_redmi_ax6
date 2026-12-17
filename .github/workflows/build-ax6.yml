@@ -80,6 +80,9 @@ jobs:
 
       - name: 编译固件
         working-directory: openwrt
+        env:
+          # 兼容以 root 运行的 self-hosted runner；GitHub 托管 runner 为非 root，此变量无副作用
+          FORCE_UNSAFE_CONFIGURE: '1'
         run: |
           export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache"
           make -j"$(nproc)" V=e || make -j1 V=s
