@@ -84,7 +84,8 @@ QSDK 14 的 NSS 组件（`qca/feeds/nss`）主要面向 ipq95xx/ipq53xx 等新�
 ## 6. 自定义
 
 - **加/减软件包**：编辑 `config/ax6-qsdk14.seed`，按 OpenWrt 的 `CONFIG_PACKAGE_xxx=y` 语法增删。若新增的包不在官方 feed 中，还需在 `config/feeds-extra.conf` 里补上对应 feed；`prepare.sh` 会把第三方源放在官方源之前，避免覆盖官方 luci 核心组件。
-- **当前已集成的第三方应用来源**：`autoreboot / ramfree`（immortalwrt/luci 24.10）、`homeproxy`（immortalwrt/luci 24.10，依赖 immortalwrt/packages 的 sing-box）、`ntpc`（kiddin9/luci）、`onliner`（kiddin9/luci-1，依赖 wrtbwmon）、`easymesh`（kiddin9/luci-2）。`ddns / firewall / upnp / udpxy / theme-material` 来自官方源，无需额外 feed。
+- **当前已集成的第三方应用来源**：`autoreboot / ramfree`（immortalwrt/luci 24.10）、`homeproxy`（immortalwrt/luci 24.10，依赖 immortalwrt/packages 的 sing-box）、`onliner`（kiddin9/luci-1，依赖 wrtbwmon）、`easymesh`（kiddin9/luci-2）。`ddns / firewall / upnp / udpxy / theme-material` 来自官方源，无需额外 feed。
+- **时间同步**：原先的 `luci-app-ntpc` 依赖 `ntpclient`，而该包在 QSDK 14 自带的包、OpenWrt 24.10 官方 packages、immortalwrt/packages 24.10 中均不存在，已改用 **busybox ntpd（sysntpd）**。LuCI 核心模块 `luci-mod-system` 自带「系统 → 时间同步」页面（对应 `sysntpd` init 脚本和 `/etc/config/system` 的 `ntp` 段），无需额外 feed；seed 中已开启 `BUSYBOX_CONFIG_NTPD` 与 `FEATURE_NTPD_SERVER`。默认使用 `*.openwrt.pool.ntp.org`，可在 LuCI 页面中改成国内 NTP 源。
 - **启用 homeproxy / easymesh 时的互斥项**：homeproxy 需要 firewall4 + nftables（已把 seed 中的 iptables 改为 firewall4）；easymesh 需要 wpad-openssl（已把 wpad-basic-mbedtls 改为 wpad-openssl）。二者不能与原来的 iptables / wpad-basic-mbedtls 同时启用，seed 已处理。
 - **换源码版本**：修改 `.github/workflows/build-ax6.yml` 的 `env.QSDK_REF`（如 `13.0` 或某个 tag）。注意不同版本的设备定义可能不同。
 - **本地调试**：把 QSDK 克隆到本仓库根目录的 `openwrt/`，设置 `ENABLE_NSS=false bash scripts/prepare.sh`，再 `cd openwrt && make -j$(nproc) V=s`。
