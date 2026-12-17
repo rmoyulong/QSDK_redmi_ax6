@@ -1,0 +1,58 @@
+--- a/src/ap/sta_info.h
++++ b/src/ap/sta_info.h
+@@ -72,6 +72,24 @@
+ };
+ 
+ #define EHT_ML_MAX_STA_PROF_LEN 1024
++#ifndef QSDK_MLD_LINK_INFO_DEFINED
++#define QSDK_MLD_LINK_INFO_DEFINED
++struct mld_link_info {
++	u8 valid:1;
++	u8 nstr_bitmap_len:2;
++	u8 local_addr[ETH_ALEN];
++	u8 peer_addr[ETH_ALEN];
++
++	u8 nstr_bitmap[2];
++
++	u16 capability;
++
++	u16 status;
++	u16 resp_sta_profile_len;
++	u8 *resp_sta_profile;
++};
++#endif
++
+ struct mld_info {
+ 	bool mld_sta;
+ 
+--- a/src/ap/hostapd.h
++++ b/src/ap/hostapd.h
+@@ -169,7 +169,9 @@ struct hostapd_sae_commit_queue {
+ 	size_t len;
+ 	u8 msg[];
+ };
+ 
++#ifndef QSDK_MLD_LINK_INFO_DEFINED
++#define QSDK_MLD_LINK_INFO_DEFINED
+ struct mld_link_info {
+ 	u8 valid:1;
+ 	u8 nstr_bitmap_len:2;
+@@ -183,6 +185,7 @@ struct mld_link_info {
+ 	u16 resp_sta_profile_len;
+ 	u8 *resp_sta_profile;
+ };
++#endif
+ 
+ /**
+  * struct hostapd_openwrt_stats - OpenWrt custom STA/AP statistics
+--- a/src/ap/ieee802_1x.c
++++ b/src/ap/ieee802_1x.c
+@@ -2826,7 +2826,7 @@
+ }
+ 
+ 
+-static const char * bool_txt(bool val)
++static __attribute__((unused)) const char * bool_txt(bool val)
+ {
+ 	return val ? "TRUE" : "FALSE";
+ }

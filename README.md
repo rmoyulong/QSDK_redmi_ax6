@@ -86,10 +86,10 @@ QSDK 14 的 NSS 组件（`qca/feeds/nss`）主要面向 ipq95xx/ipq53xx 等新�
 ## 6. 自定义
 
 - **加/减软件包**：编辑 `config/ax6-qsdk14.seed`，按 OpenWrt 的 `CONFIG_PACKAGE_xxx=y` 语法增删。若新增的包不在官方 feed 中，还需在 `config/feeds-extra.conf` 里补上对应 feed；`prepare.sh` 会把第三方源放在官方源之前，避免覆盖官方 luci 核心组件。
-- **当前已集成的第三方应用来源**：`autoreboot / ramfree`（immortalwrt/luci 24.10）、`homeproxy`（immortalwrt/luci 24.10，依赖 immortalwrt/packages 的 sing-box）、`onliner`（kiddin9/luci-1，依赖 wrtbwmon）、`easymesh`（kiddin9/luci-2）。`ddns / firewall / upnp / udpxy / theme-material` 来自官方源，无需额外 feed。
+- **当前已集成的第三方应用来源**：`autoreboot / ramfree`（immortalwrt/luci 24.10）、`homeproxy`（immortalwrt/luci 24.10，依赖 immortalwrt/packages 的 sing-box）、`onliner`（kiddin9/luci-1，依赖 wrtbwmon）。`ddns / firewall / upnp / udpxy / theme-material` 来自官方源，无需额外 feed。`easymesh`（及 `batman-adv / dawn`）已从 seed 移除：QSDK 14 的 wpad 开启 `CONFIG_IEEE80211BE` 后存在补丁与头文件循环依赖，开源镜像下编译不过。
 - **时间同步**：原先的 `luci-app-ntpc` 依赖 `ntpclient`，而该包在 QSDK 14 自带的包、OpenWrt 24.10 官方 packages、immortalwrt/packages 24.10 中均不存在，已改用 **busybox ntpd（sysntpd）**。LuCI 核心模块 `luci-mod-system` 自带「系统 → 时间同步」页面（对应 `sysntpd` init 脚本和 `/etc/config/system` 的 `ntp` 段），无需额外 feed；seed 中已开启 `BUSYBOX_CONFIG_NTPD` 与 `FEATURE_NTPD_SERVER`。
   - **默认 NTP 服务器已在编译时改为国内源**：`files/etc/uci-defaults/99-ntp-cn` 会在首次启动时把 server 列表写成 `ntp.aliyun.com`、`ntp.ntsc.ac.cn`、`ntp.tuna.tsinghua.edu.cn`、`1.cn.pool.ntp.org`（`prepare.sh` 把 `files/` 复制进源码根目录，OpenWrt 打包时覆盖进固件）。想换源直接编辑该文件即可；`use_dhcp=1` 保留 DHCP 下发 NTP 的兼容能力。
-- **启用 homeproxy / easymesh 时的互斥项**：homeproxy 需要 firewall4 + nftables（已把 seed 中的 iptables 改为 firewall4）；easymesh 需要 wpad-openssl（已把 wpad-basic-mbedtls 改为 wpad-openssl）。二者不能与原来的 iptables / wpad-basic-mbedtls 同时启用，seed 已处理。
+- **网络/无线选型**：homeproxy 需要 firewall4 + nftables，seed 已使用 firewall4 而非 iptables；无线认证组件固定用 `wpad-basic-mbedtls`（QSDK 14 的 openssl 变体带 WiFi7/11be MLD 补丁，开启 11be 时会编译失败，详见 `prepare.sh` 注释）。
 - **换源码版本**：修改 `.github/workflows/build-ax6.yml` 的 `env.QSDK_REF`（如 `13.0` 或某个 tag）。注意不同版本的设备定义可能不同。
 - **本地调试**：把 QSDK 克隆到本仓库根目录的 `openwrt/`，设置 `ENABLE_NSS=false bash scripts/prepare.sh`，再 `cd openwrt && make -j$(nproc) V=s`。
 
@@ -101,3 +101,4 @@ QSDK 14 的 NSS 组件（`qca/feeds/nss`）主要面向 ipq95xx/ipq53xx 等新�
 - 固件由 CI 自动编译，**未逐台实机验证**；变砖风险自负。
 - 源码来自 Qualcomm CodeLinaro 开源镜像，NSS 固件二进制有独立分发条款，请自行确认合规性。
 - 本工程仅提供构建框架，不托管任何预编译固件。
+- `config/ax6-qsdk14.seed` 中 **不要打开 `CONFIG_TARGET_PER_DEVICE_ROOTFS`**：该模式要求把全部设备 profile 都选中，只选 `redmi_ax6` 时其他设备 `ROOTFS_ID` 为空，`target/linux/install` 会报 `No rule to make target 'target-dir-'`。本工程使用单 rootfs 模式，一次编译会顺带生成 ipq807x 全系机型镜像，`assemble.sh` 只收集 AX6 的两份。

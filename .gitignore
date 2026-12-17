@@ -1,0 +1,5 @@
+openwrt/
+artifacts/
+.ccache/
+.DS_Store
+*.log
